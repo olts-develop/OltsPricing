@@ -234,10 +234,16 @@ BEGIN
               )
             OR (so.ruletype = 'Always')
             )
-          AND so.days <= daysbetweenstartend + 1
-		  /* @/MOD:rb:2026-08-27: Active hat ein Problem gemeldet bei Special-Offers Anfangsdatum relevant und EndDays.
-		  Vor der Anpassung war "AND so.days <= daysbetweenstartend"
-		  */
+          AND so.days <= daysbetweenstartend + (
+            CASE WHEN so.startdaterelevant = 1 AND so.enddaterelevant = 0
+            AND so.type = 'EndDays' AND so.days - so.paynights > 1 THEN 1 ELSE 0 END
+          )
+          /* @/MOD:rb:2026-12-30: Es soll funktionieren wenn startdaterelevant=1 oder =0 ist. Wenn =0, dann würde die Änderung davor auch Tage verlieren.
+          Vor der Anpassung war "AND so.days <= daysbetweenstartend +1"
+          */
+          /* @/MOD:rb:2026-08-27: Active hat ein Problem gemeldet bei Special-Offers Anfangsdatum relevant und EndDays.
+          Vor der Anpassung war "AND so.days <= daysbetweenstartend"
+          */
         ORDER BY so.days DESC
           ,so.todaybase DESC
           ,so.datefrom ASC
