@@ -1,5 +1,15 @@
-CREATE
-    OR REPLACE PROCEDURE SP_PRICING_AV_FLIGHT1 (
+/* Db2 LUW / SQL PL. Der Name entspricht der hochgeladenen Definition.
+   Ausfuehrung im Anwendungsschema mit dem Db2 CLP:
+   db2 -td@ -vf SP_PRICING_AV_FLIGHT1_korrigiert.sql
+   Bei direkter Uebergabe als einzelnes Statement das letzte @ weglassen.
+   Diese Datei enthaelt nur die Definition, keinen automatischen CALL.
+
+   Gleiche Schnittstelle, 17 IN-Parameter, 24 Spalten.
+   IN_EXPORT_ONLY bleibt wie im Original ohne Filterwirkung.
+   Datumsbereich wie bisher auf LEGDAY. Bei Nachtfluegen muss der
+   Bereich alle gewuenschten Legtage enthalten.
+*/
+CREATE OR REPLACE PROCEDURE SP_PRICING_AV_FLIGHT1 (
     IN IN_TOCODE VARCHAR(5) DEFAULT ''
     , IN IN_DEPAIRPORTCODE VARCHAR(5) DEFAULT ''
     , IN IN_ARRAIRPORTCODE VARCHAR(5) DEFAULT ''
@@ -17,257 +27,243 @@ CREATE
     , IN IN_FLIGHTKEY VARCHAR(20) DEFAULT ''
     , IN IN_CURRENCY VARCHAR(3) DEFAULT 'CHF'
     , IN IN_EXPORT_ONLY INTEGER DEFAULT 1
-    ) DYNAMIC RESULT SETS 1
+    )
+LANGUAGE SQL
+DYNAMIC RESULT SETS 1
 
 P1:
 
 BEGIN
     DECLARE cursor1 CURSOR WITH RETURN
     FOR
-    WITH tmptbl (
-        PRICETOTAL
-        , ALLOTMENT
-        , DEPTS
-        , ARRTS
-        , CARRIER
-        , FLIGHTNR
-        , CHECKINMINBEFOREDEP
-        , CHECKINTIMEDEV
-        , FLIGHTKEY
-        , LEGKEY
-        , TOCODE
-        , FLIGHTDAY
-        , LEGDAY
-        , POS
-        )
-    AS (
-        SELECT func_flightpricing(TOOFLIGHTLEG.TOCODE, TOOFLIGHTLEG.LEGKEY, TOOFLIGHTLEGDAY.LEGDAY, cast(coalesce(nullif(IN_CURRENTDATE, ''), CURRENT DATE) AS DATE), IN_NRADULTS, cast(nullif(IN_CHDDOB1, '') AS DATE), cast(nullif(IN_CHDDOB2, '') AS DATE), cast(nullif(IN_CHDDOB3, '') AS DATE), cast(nullif(IN_CHDDOB4, '') AS DATE), IN_CURRENCY) AS PRICETOTAL
-            , func_get_allotment2ch('', TOOFLIGHTLEG.LEGKEY, 'F', cast(TOOFLIGHTLEGDAY.LEGDAY AS VARCHAR(10)), cast((TOOFLIGHTLEGDAY.LEGDAY + 1 day) AS VARCHAR(10)), IN_CURRENTDATE) AS ALLOTMENT
-            , cast(TIMESTAMP (
-                    coalesce(TOOFLIGHTLEGDAY.LEGDAY, TOOALLOTMENTS.ALLOTDATE)
-                    , TOOALLOTMENTS.DEPTIME
-                    ) AS CHAR(26)) AS DEPTS
-            , cast(TIMESTAMP (
-                    TOOALLOTMENTS.ALLOTDATE + TOOALLOTMENTS.ARRTIMEDEV days
-                    , TOOALLOTMENTS.ARRTIME
-                    ) AS CHAR(26)) AS ARRTS
-            , coalesce(nullif(TOOALLOTMENTS.CARRIER, ''), TOOFLIGHTLEG.CARRIER) AS CARRIER
-            , coalesce(nullif(TOOALLOTMENTS.FLIGHTNR, ''), TOOFLIGHTLEG.FLIGHTNR) AS FLIGHTNR
-            , coalesce(nullif(TOOALLOTMENTS.CHECKINMINBEFOREDEP, 0), TOOFLIGHTLEG.CHECKINMINBEFOREDEP) AS CHECKINMINBEFOREDEP
-            , coalesce(nullif(TOOALLOTMENTS.CHECKINTIMEDEV, 0), TOOFLIGHTLEG.CHECKINTIMEDEV) AS CHECKINTIMEDEV
-            , TOOFLIGHTLEGDAY.FLIGHTKEY
-            , TOOFLIGHTLEGDAY.LEGKEY
-            , TOOFLIGHTLEGDAY.TOCODE
-            , TOOFLIGHTLEGDAY.FLIGHTDAY
-            , TOOFLIGHTLEGDAY.LEGDAY
-            , TOOFLIGHTLEGDAY.POS
-        FROM TOOFLIGHT
-        INNER JOIN TOOFLIGHTLEG ON TOOFLIGHT.FLIGHTKEY = TOOFLIGHTLEG.FLIGHTKEY
-        INNER JOIN TOOFLIGHTLEGDAY ON TOOFLIGHTLEGDAY.FLIGHTKEY = TOOFLIGHT.FLIGHTKEY
-            AND TOOFLIGHTLEGDAY.LEGKEY = TOOFLIGHTLEG.LEGKEY
-        LEFT OUTER JOIN TOOALLOTMENTS ON TOOALLOTMENTS.ITEMKEY = TOOFLIGHTLEGDAY.LEGKEY
-            AND TOOALLOTMENTS.ITEMTYPE = 'F'
-            AND TOOALLOTMENTS.ALLOTDATE = TOOFLIGHTLEGDAY.LEGDAY
-        WHERE TOOFLIGHTLEGDAY.LEGDAY BETWEEN IN_PRICEDATEFROM
-                AND IN_PRICEDATETO
-            AND TOOFLIGHT.DEP = coalesce(nullif(IN_DEPAIRPORTCODE, ''), TOOFLIGHT.DEP)
-            AND TOOFLIGHT.ARR = coalesce(nullif(IN_ARRAIRPORTCODE, ''), TOOFLIGHT.ARR)
-            AND TOOFLIGHT.TOCODE = coalesce(IN_TOCODE, '')
-            AND TOOFLIGHTLEG.TOCODE = coalesce(IN_TOCODE, '')
-            AND TOOFLIGHTLEGDAY.TOCODE = coalesce(IN_TOCODE, '')
-            AND TOOALLOTMENTS.TOCODE = coalesce(IN_TOCODE, '')
-            AND TOOFLIGHT.FLIGHTKEY = coalesce(nullif(IN_FLIGHTKEY, ''), TOOFLIGHT.FLIGHTKEY)
-        )
-        , tmptbl1 (
-        PRICETOTAL
-        , ALLOTMENT
-        , DEPTS
-        , ARRTS
-        , CARRIER
-        , FLIGHTNR
-        , CHECKINMINBEFOREDEP
-        , CHECKINTIMEDEV
-        , FLIGHTKEY
-        , LEGKEY
-        , TOCODE
-        , FLIGHTDAY
-        , LEGDAY
-        , POS
-        , LEGJSON
-        , LEGXML
-        )
-    AS (
-        SELECT tmptbl.PRICETOTAL AS PRICETOTAL
-            , tmptbl.ALLOTMENT AS ALLOTMENT
-            , tmptbl.DEPTS AS DEPTS
-            , tmptbl.ARRTS AS ARRTS
-            , tmptbl.CARRIER AS CARRIER
-            , tmptbl.FLIGHTNR AS FLIGHTNR
-            , tmptbl.CHECKINMINBEFOREDEP AS CHECKINMINBEFOREDEP
-            , tmptbl.CHECKINTIMEDEV AS CHECKINTIMEDEV
-            , tmptbl.FLIGHTKEY AS FLIGHTKEY
-            , tmptbl.LEGKEY AS LEGKEY
-            , tmptbl.TOCODE AS TOCODE
-            , tmptbl.FLIGHTDAY AS FLIGHTDAY
-            , tmptbl.LEGDAY AS LEGDAY
-            , tmptbl.POS AS POS
-            , '{' || '"LegPrice":"' || coalesce(tmptbl.PRICETOTAL, 0.00) || '", ' || '"LegAllotment":"' || coalesce(tmptbl.ALLOTMENT, 'XX') || '", ' || '"LegKey":"' || coalesce(tmptbl.LEGKEY, '') || '", ' || '"LegDepTS":"' || coalesce(tmptbl.DEPTS, '') || '", ' || '"LegArrTS":"' || coalesce(tmptbl.ARRTS, '') || '", ' || '"LegCarrier":"' || coalesce(tmptbl.CARRIER, '') || '", ' || '"LegFlightNr":"' || coalesce(tmptbl.FLIGHTNR, '') || '", ' || '"LegPos":"' || coalesce(tmptbl.POS, '') || '", ' || '"LegDep":"' || coalesce(TOOFLIGHTLEG.DEP, '') || '", ' || '"LegArr":"' || coalesce(TOOFLIGHTLEG.ARR, '') || '", ' || '"CheckInMinBeforeDep":"' || coalesce(tmptbl.CHECKINMINBEFOREDEP, 0) || '", ' || '"CheckInTimeDev":"' || coalesce(tmptbl.CHECKINTIMEDEV, 0) || '", ' || '"Class":"' || coalesce(TOOFLIGHTLEG.CLASS, '') || '", ' || '"ClassDesc":"' || coalesce(TOOFLIGHTLEG.CLASSDESC, '') || '", ' || '"SeatClass":"' || coalesce(TOOFLIGHTLEG.SEATCLASS, '') || '", ' || '"SeatClassNr":"' || coalesce(TOOFLIGHTLEG.SEATCLASSNR, '') || '", ' 
-            || '"CO2E":"' || CASE
-                WHEN TOOFLIGHTLEG.CO2E IS NULL
-                    THEN 'null'
-                ELSE VARCHAR(CAST(TOOFLIGHTLEG.CO2E AS DECIMAL(15, 2)))
-                END || '"' || '}'
-            , XMLELEMENT(NAME "Leg", XMLATTRIBUTES(tmptbl.PRICETOTAL AS "LegPrice", tmptbl.ALLOTMENT AS "LegAllotment", tmptbl.LEGKEY AS "LegKey", tmptbl.DEPTS AS "LegDepTS", tmptbl.ARRTS AS "LegArrTS", tmptbl.CARRIER AS "LegCarrier", tmptbl.FLIGHTNR AS "LegFlightNr", tmptbl.POS AS "LegPos", TOOFLIGHTLEG.DEP AS "LegDep", TOOFLIGHTLEG.ARR AS "LegArr", tmptbl.CHECKINMINBEFOREDEP AS "CheckInMinBeforeDep", tmptbl.CHECKINTIMEDEV AS "CheckInTimeDev", TOOFLIGHTLEG.CLASS AS "Class", TOOFLIGHTLEG.CLASSDESC AS "ClassDesc", TOOFLIGHTLEG.SEATCLASS AS "SeatClass", TOOFLIGHTLEG.SEATCLASSNR AS "SeatClassNr", DECIMAL(TOOFLIGHTLEG.CO2E, 15, 2) AS "CO2E"))
-        FROM tmptbl
-        INNER JOIN TOOFLIGHTLEG ON TOOFLIGHTLEG.FLIGHTKEY = tmptbl.FLIGHTKEY
-            AND TOOFLIGHTLEG.LEGKEY = tmptbl.LEGKEY
-            AND TOOFLIGHTLEG.TOCODE = tmptbl.TOCODE
-        INNER JOIN TOOFLIGHTLEGDAY ON TOOFLIGHTLEGDAY.FLIGHTKEY = TOOFLIGHTLEG.FLIGHTKEY
-            AND TOOFLIGHTLEGDAY.LEGKEY = TOOFLIGHTLEG.LEGKEY
-            AND TOOFLIGHTLEGDAY.TOCODE = TOOFLIGHTLEG.TOCODE
-            AND TOOFLIGHTLEGDAY.LEGDAY = tmptbl.LEGDAY
-        WHERE TOOFLIGHTLEG.FLIGHTKEY = tmptbl.FLIGHTKEY
-            AND TOOFLIGHTLEG.LEGKEY = tmptbl.LEGKEY
-            AND TOOFLIGHTLEG.TOCODE = tmptbl.TOCODE
-            AND TOOFLIGHTLEGDAY.FLIGHTKEY = TOOFLIGHTLEG.FLIGHTKEY
-            AND TOOFLIGHTLEGDAY.LEGKEY = TOOFLIGHTLEG.LEGKEY
-            AND TOOFLIGHTLEGDAY.TOCODE = TOOFLIGHTLEG.TOCODE
-            AND TOOFLIGHTLEGDAY.LEGDAY = tmptbl.LEGDAY
-            AND (
-                coalesce(IN_IGNORE_XX, 0) = 0
-                OR IN_IGNORE_XX = 1
-                AND tmptbl.ALLOTMENT NOT IN ('XX')
-                )
-            AND (
-                coalesce(IN_IGNORE_RQ, 0) = 0
-                OR IN_IGNORE_RQ = 1
-                AND tmptbl.ALLOTMENT NOT IN ('RQ')
-                )
-            AND (
-                coalesce(IN_IGNORE_PRICE0, 0) = 0
-                OR IN_IGNORE_PRICE0 = 1
-                AND coalesce(tmptbl.PRICETOTAL, 0) <> 0
-                )
-        )
-        , tmptbl2 (
-        FLIGHTKEY
-        , TOCODE
-        , FLIGHTDAY
-        , PRICETOTAL
-        , COUNTXX
-        , COUNTRQ
-        , LEGCOUNT
-        , MINALLOTMENT
-        , DEPTS
-        , ARRTS
-        , LEGJSON
-        , LEGXML
-        )
-    AS (
-        SELECT tmptbl1.FLIGHTKEY
-            , max(tmptbl1.TOCODE)
-            , tmptbl1.FLIGHTDAY
-            , CASE 
-                WHEN max(TOOFLIGHT.MULTILEG) = 1
-                    THEN coalesce(nullif(sum(func_flightpricing(TOOFLIGHT.TOCODE, TOOFLIGHT.FLIGHTKEY, cast(tmptbl1.FLIGHTDAY AS VARCHAR(10)), cast(coalesce(nullif(IN_CURRENTDATE, ''), CURRENT DATE) AS DATE), IN_NRADULTS, cast(nullif(IN_CHDDOB1, '') AS DATE), cast(nullif(IN_CHDDOB2, '') AS DATE), cast(nullif(IN_CHDDOB3, '') AS DATE), cast(nullif(IN_CHDDOB4, '') AS DATE), IN_CURRENCY)), 0), sum(tmptbl1.PRICETOTAL), 0)
-                WHEN max(TOOFLIGHT.MULTILEG) = 0
-                    AND count(CASE 
-                            WHEN tmptbl1.PRICETOTAL <> 0
-                                THEN 1
-                            ELSE 0
-                            END) = count(tmptbl1.LEGKEY)
-                    THEN sum(tmptbl1.PRICETOTAL)
-                ELSE 0
-                END AS "PriceTotal"
-            , sum(CASE 
-                    WHEN tmptbl1.ALLOTMENT = 'XX'
-                        THEN 1
-                    ELSE 0
-                    END) AS COUNTXX
-            , sum(CASE 
-                    WHEN tmptbl1.ALLOTMENT = 'RQ'
-                        THEN 1
-                    ELSE 0
-                    END) AS COUNTRQ
-            , count(*)
-            , min(CASE 
-                    WHEN isnumeric(tmptbl1.ALLOTMENT) = 1
-                        THEN cast(tmptbl1.ALLOTMENT AS INTEGER)
-                    ELSE 0
-                    END) AS MINALLOTMENT
-            , min(tmptbl1.DEPTS) AS DEPTS
-            , max(tmptbl1.ARRTS) AS ARRTS
-            , '{"Legs":[' || LISTAGG(tmptbl1.LEGJSON, ', ') WITHIN
-        GROUP (
-                ORDER BY tmptbl1.POS
-                ) || ']}'
-            , XML2CLOB(XMLELEMENT(NAME "Legs", XMLAGG(tmptbl1.LEGXML ORDER BY tmptbl1.POS)))
-        FROM tmptbl1
-        INNER JOIN TOOFLIGHT ON TOOFLIGHT.FLIGHTKEY = tmptbl1.FLIGHTKEY
-            AND TOOFLIGHT.TOCODE = tmptbl1.TOCODE
-        GROUP BY tmptbl1.FLIGHTKEY
-            , tmptbl1.FLIGHTDAY
-            , tmptbl1.TOCODE
-        )
-    SELECT MAX(TOOFLIGHT.TOCODE) AS TOCODE
-        , TOOFLIGHT.FLIGHTKEY AS FLIGHTKEY
-        , max(TOOFLIGHT.DEP) AS DEP
-        , max(TOOFLIGHT.ARR) AS ARR
-        , max(TOOFLIGHT.CARRIER) AS CARRIER
-        , max(TOOFLIGHT.FLIGHTNR) AS FLIGHTNR
-        , max(TOOFLIGHT.CLASS) AS CLASS
-        , max(TOOFLIGHT.CLASSDESC) AS CLASSDESC
-        , max(TOOFLIGHT.SEATCLASS) AS SEATCLASS
-        , max(TOOFLIGHT.SEATCLASSNR) AS SEATCLASSNR
-        , max(TOOFLIGHT.DESTINATIONCODE) AS DESTINATIONCODE
-        , max(TOOFLIGHT.PASSIVE) AS PASSIVE
-        , max(TOOFLIGHT.PASSIVEFROMDATE) AS PASSIVEFROMDATE
-        , max(TOOFLIGHT.MULTILEG) AS MULTILEG
-        , max(TOOFLIGHT.DEPGMTOFFSET) AS DEPGMTOFFSET
-        , max(TOOFLIGHT.ARRGMTOFFSET) AS ARRGMTOFFSET
-        , max(tmptbl2.LEGCOUNT) AS "FlightLegCount"
-        , min(tmptbl2.DEPTS) AS "DepTS"
-        , max(tmptbl2.ARRTS) AS "ArrTS"
-        , coalesce(sum(tmptbl2.PRICETOTAL), 0) AS "PriceSum"
-        , max(CASE 
-                WHEN tmptbl2.COUNTXX > 0
-                    THEN 'XX'
-                WHEN tmptbl2.COUNTRQ > 0
-                    THEN 'RQ'
-                ELSE cast(tmptbl2.MINALLOTMENT AS VARCHAR(10))
-                END) AS "Allotment"
-        , max(TOOFLIGHT.CO2E) AS CO2E
-        , max(cast(tmptbl2.LEGJSON AS VARCHAR(4000))) AS "LegJson"
-        , max(cast(tmptbl2.LEGXML AS VARCHAR(4000))) AS "LegXml"
-    FROM tmptbl2
-    INNER JOIN TOOFLIGHT ON TOOFLIGHT.FLIGHTKEY = tmptbl2.FLIGHTKEY
-        AND TOOFLIGHT.TOCODE = tmptbl2.TOCODE
-    WHERE (
-            coalesce(IN_IGNORE_XX, 0) = 0
-            OR IN_IGNORE_XX = 1
-            AND tmptbl2.COUNTXX = 0
-            )
-        AND (
-            coalesce(IN_IGNORE_RQ, 0) = 0
-            OR IN_IGNORE_RQ = 1
-            AND tmptbl2.COUNTRQ = 0
-            )
-        AND (
-            coalesce(IN_IGNORE_PRICE0, 0) = 0
-            OR IN_IGNORE_PRICE0 = 1
-            AND coalesce(tmptbl2.PRICETOTAL, 0) <> 0
-            )
-        AND (
-            TOOFLIGHT.PASSIVE IS NULL
-            OR TOOFLIGHT.PASSIVE = 0
-            OR (TOOFLIGHT.PASSIVE = 1 AND TOOFLIGHT.PASSIVEFROMDATE > CURRENT DATE)
-            )
-)
-    GROUP BY TOOFLIGHT.FLIGHTKEY
-        , tmptbl2.FLIGHTDAY;
+    WITH FLUEGE AS
+    (
+        /* Die bisherigen MAX-Werte vor den Leg-JOINs bilden.
+           Genau eine Kopfzeile je Veranstalter und Flugschluessel. */
+        SELECT F.TOCODE, F.FLIGHTKEY
+            , MAX(F.DEP) AS DEP
+            , MAX(F.ARR) AS ARR
+            , MAX(F.CARRIER) AS CARRIER
+            , MAX(F.FLIGHTNR) AS FLIGHTNR
+            , MAX(F.CLASS) AS CLASS
+            , MAX(F.CLASSDESC) AS CLASSDESC
+            , MAX(F.SEATCLASS) AS SEATCLASS
+            , MAX(F.SEATCLASSNR) AS SEATCLASSNR
+            , MAX(F.DESTINATIONCODE) AS DESTINATIONCODE
+            , MAX(F.PASSIVE) AS PASSIVE
+            , MAX(F.PASSIVEFROMDATE) AS PASSIVEFROMDATE
+            , MAX(F.MULTILEG) AS MULTILEG
+            , MAX(F.DEPGMTOFFSET) AS DEPGMTOFFSET
+            , MAX(F.ARRGMTOFFSET) AS ARRGMTOFFSET
+            , MAX(F.CO2E) AS CO2E
+        FROM TOOFLIGHT F
+        WHERE F.TOCODE = COALESCE(IN_TOCODE, '')
+          AND F.DEP = COALESCE(NULLIF(IN_DEPAIRPORTCODE, ''), F.DEP)
+          AND F.ARR = COALESCE(NULLIF(IN_ARRAIRPORTCODE, ''), F.ARR)
+          AND F.FLIGHTKEY = COALESCE(NULLIF(IN_FLIGHTKEY, ''), F.FLIGHTKEY)
+          AND (F.PASSIVE IS NULL OR F.PASSIVE = 0
+               OR (F.PASSIVE = 1 AND F.PASSIVEFROMDATE > CURRENT DATE))
+        GROUP BY F.TOCODE, F.FLIGHTKEY
+    ),
+    LEGTAGE AS
+    (
+        SELECT DISTINCT D.TOCODE, D.FLIGHTKEY, D.FLIGHTDAY,
+               D.LEGKEY, D.LEGDAY, D.POS
+        FROM TOOFLIGHTLEGDAY D
+        WHERE D.TOCODE = COALESCE(IN_TOCODE, '')
+          AND D.LEGDAY BETWEEN CAST(IN_PRICEDATEFROM AS DATE)
+                           AND CAST(IN_PRICEDATETO AS DATE)
+          AND EXISTS (SELECT 1 FROM FLUEGE F
+                      WHERE F.TOCODE = D.TOCODE AND F.FLIGHTKEY = D.FLIGHTKEY)
+    ),
+    LEGS AS
+    (
+        /* Die Strecke eines Legs kann von der Gesamtstrecke abweichen.
+           CO2E allein darf kein zweites kostenpflichtiges Leg erzeugen.
+           Bei einem eindeutigen Wert hat dieser Vorrang vor NULL.
+           Widerspruechliche Werte auf zwei Dezimalstellen ergeben NULL. */
+        SELECT L.TOCODE, L.FLIGHTKEY, L.LEGKEY, L.DEP, L.ARR,
+               L.CARRIER, L.FLIGHTNR, L.CHECKINMINBEFOREDEP, L.CHECKINTIMEDEV,
+               L.CLASS, L.CLASSDESC, L.SEATCLASS, L.SEATCLASSNR,
+               CASE WHEN MIN(DECIMAL(L.CO2E,15,2)) = MAX(DECIMAL(L.CO2E,15,2))
+                    THEN MAX(DECIMAL(L.CO2E,15,2)) END AS CO2E
+        FROM TOOFLIGHTLEG L
+        WHERE L.TOCODE = COALESCE(IN_TOCODE, '')
+          AND L.FLIGHTKEY = COALESCE(NULLIF(IN_FLIGHTKEY, ''), L.FLIGHTKEY)
+        GROUP BY L.TOCODE, L.FLIGHTKEY, L.LEGKEY, L.DEP, L.ARR,
+                 L.CARRIER, L.FLIGHTNR, L.CHECKINMINBEFOREDEP, L.CHECKINTIMEDEV,
+                 L.CLASS, L.CLASSDESC, L.SEATCLASS, L.SEATCLASSNR
+    ),
+    KONTINGENTE AS
+    (
+        SELECT DISTINCT A.TOCODE, A.ITEMKEY, A.ALLOTDATE,
+               A.DEPTIME, A.ARRTIME, A.ARRTIMEDEV, A.CARRIER, A.FLIGHTNR,
+               A.CHECKINMINBEFOREDEP, A.CHECKINTIMEDEV
+        FROM TOOALLOTMENTS A
+        WHERE A.TOCODE = COALESCE(IN_TOCODE, '')
+          AND A.ITEMTYPE = 'F'
+          AND A.ALLOTDATE BETWEEN CAST(IN_PRICEDATEFROM AS DATE)
+                              AND CAST(IN_PRICEDATETO AS DATE)
+    ),
+    LEGDATEN AS
+    (
+        SELECT D.TOCODE, D.FLIGHTKEY, D.FLIGHTDAY, D.LEGKEY, D.LEGDAY, D.POS,
+               L.DEP, L.ARR, L.CLASS, L.CLASSDESC, L.SEATCLASS, L.SEATCLASSNR,
+               L.CO2E,
+               CASE WHEN L.LEGKEY IS NULL OR A.ITEMKEY IS NULL
+                    THEN 1 ELSE 0 END AS FEHLT,
+               COALESCE(NULLIF(A.CARRIER, ''), L.CARRIER) AS CARRIER,
+               COALESCE(NULLIF(A.FLIGHTNR, ''), L.FLIGHTNR) AS FLIGHTNR,
+               COALESCE(NULLIF(A.CHECKINMINBEFOREDEP, 0),
+                        L.CHECKINMINBEFOREDEP) AS CHECKINMINBEFOREDEP,
+               COALESCE(NULLIF(A.CHECKINTIMEDEV, 0),
+                        L.CHECKINTIMEDEV) AS CHECKINTIMEDEV,
+               CAST(TIMESTAMP(D.LEGDAY, A.DEPTIME) AS CHAR(26)) AS DEPTS,
+               CAST(TIMESTAMP(A.ALLOTDATE + A.ARRTIMEDEV DAYS,
+                              A.ARRTIME) AS CHAR(26)) AS ARRTS,
+               CASE WHEN L.LEGKEY IS NOT NULL AND A.ITEMKEY IS NOT NULL THEN
+                   FUNC_FLIGHTPRICING(
+                       L.TOCODE, L.LEGKEY, D.LEGDAY,
+                       COALESCE(CAST(NULLIF(IN_CURRENTDATE, '') AS DATE), CURRENT DATE),
+                       IN_NRADULTS,
+                       CAST(NULLIF(IN_CHDDOB1, '') AS DATE),
+                       CAST(NULLIF(IN_CHDDOB2, '') AS DATE),
+                       CAST(NULLIF(IN_CHDDOB3, '') AS DATE),
+                       CAST(NULLIF(IN_CHDDOB4, '') AS DATE), IN_CURRENCY)
+               END AS PRICETOTAL,
+               /* Erster Parameter und IN_CURRENTDATE wie im Original. */
+               CASE WHEN L.LEGKEY IS NOT NULL AND A.ITEMKEY IS NOT NULL THEN
+                   FUNC_GET_ALLOTMENT2CH(
+                       '', L.LEGKEY, 'F', CAST(D.LEGDAY AS VARCHAR(10)),
+                       CAST((D.LEGDAY + 1 DAY) AS VARCHAR(10)), IN_CURRENTDATE)
+               END AS ALLOTMENT
+        FROM LEGTAGE D
+        LEFT JOIN LEGS L ON L.TOCODE = D.TOCODE
+                        AND L.FLIGHTKEY = D.FLIGHTKEY
+                        AND L.LEGKEY = D.LEGKEY
+        LEFT JOIN KONTINGENTE A ON A.TOCODE = D.TOCODE
+                               AND A.ITEMKEY = D.LEGKEY
+                               AND A.ALLOTDATE = D.LEGDAY
+    ),
+    FORMATE AS
+    (
+        /* Bestehendes JSON-Format mit Zeichenketten, auch "CO2E":"null".
+           XMLATTRIBUTES laesst Attribute mit SQL-NULL wie bisher weg. */
+        SELECT B.*,
+               '{"LegPrice":"' || COALESCE(B.PRICETOTAL, 0.00)
+               || '", "LegAllotment":"' || COALESCE(VARCHAR(B.ALLOTMENT), 'XX')
+               || '", "LegKey":"' || REPLACE(REPLACE(COALESCE(VARCHAR(B.LEGKEY), ''), '\', '\\'), '"', '\"')
+               || '", "LegDepTS":"' || COALESCE(VARCHAR(B.DEPTS), '')
+               || '", "LegArrTS":"' || COALESCE(VARCHAR(B.ARRTS), '')
+               || '", "LegCarrier":"' || COALESCE(VARCHAR(B.CARRIER), '')
+               || '", "LegFlightNr":"' || COALESCE(VARCHAR(B.FLIGHTNR), '')
+               || '", "LegPos":"' || COALESCE(VARCHAR(B.POS), '')
+               || '", "LegDep":"' || COALESCE(VARCHAR(B.DEP), '')
+               || '", "LegArr":"' || COALESCE(VARCHAR(B.ARR), '')
+               || '", "CheckInMinBeforeDep":"' || COALESCE(B.CHECKINMINBEFOREDEP, 0)
+               || '", "CheckInTimeDev":"' || COALESCE(B.CHECKINTIMEDEV, 0)
+               || '", "Class":"' || REPLACE(REPLACE(COALESCE(VARCHAR(B.CLASS), ''), '\', '\\'), '"', '\"')
+               || '", "ClassDesc":"' || REPLACE(REPLACE(COALESCE(VARCHAR(B.CLASSDESC), ''), '\', '\\'), '"', '\"')
+               || '", "SeatClass":"' || REPLACE(REPLACE(COALESCE(VARCHAR(B.SEATCLASS), ''), '\', '\\'), '"', '\"')
+               || '", "SeatClassNr":"' || COALESCE(VARCHAR(B.SEATCLASSNR), '')
+               || '", "CO2E":"' || COALESCE(VARCHAR(B.CO2E), 'null')
+               || '"}' AS LEGJSON,
+               XMLELEMENT(NAME "Leg", XMLATTRIBUTES(
+                   B.PRICETOTAL AS "LegPrice",
+                   B.ALLOTMENT AS "LegAllotment",
+                   B.LEGKEY AS "LegKey",
+                   B.DEPTS AS "LegDepTS",
+                   B.ARRTS AS "LegArrTS",
+                   B.CARRIER AS "LegCarrier",
+                   B.FLIGHTNR AS "LegFlightNr",
+                   B.POS AS "LegPos",
+                   B.DEP AS "LegDep",
+                   B.ARR AS "LegArr",
+                   B.CHECKINMINBEFOREDEP AS "CheckInMinBeforeDep",
+                   B.CHECKINTIMEDEV AS "CheckInTimeDev",
+                   B.CLASS AS "Class",
+                   B.CLASSDESC AS "ClassDesc",
+                   B.SEATCLASS AS "SeatClass",
+                   B.SEATCLASSNR AS "SeatClassNr",
+                   B.CO2E AS "CO2E"
+               )) AS LEGXML
+        FROM LEGDATEN B
+    ),
+    PRO_FLUG AS
+    (
+        SELECT B.TOCODE, B.FLIGHTKEY, B.FLIGHTDAY,
+               COUNT(*) AS LEGCOUNT,
+               MIN(B.DEPTS) AS DEPTS, MAX(B.ARRTS) AS ARRTS,
+               SUM(B.PRICETOTAL) AS LEG_SUMME,
+               SUM(CASE WHEN B.ALLOTMENT = 'XX' THEN 1 ELSE 0 END) AS COUNTXX,
+               SUM(CASE WHEN B.ALLOTMENT = 'RQ' THEN 1 ELSE 0 END) AS COUNTRQ,
+               MIN(CASE WHEN ISNUMERIC(B.ALLOTMENT) = 1
+                        THEN CAST(B.ALLOTMENT AS INTEGER) ELSE 0 END) AS MINALLOTMENT,
+               '{"Legs":[' || LISTAGG(B.LEGJSON, ', ') WITHIN GROUP
+                   (ORDER BY B.POS, B.LEGDAY, B.LEGKEY) || ']}' AS LEGJSON,
+               XML2CLOB(XMLELEMENT(NAME "Legs",
+                   XMLAGG(B.LEGXML ORDER BY B.POS, B.LEGDAY, B.LEGKEY))) AS LEGXML
+        FROM FORMATE B
+        GROUP BY B.TOCODE, B.FLIGHTKEY, B.FLIGHTDAY
+        /* Ablehnung pro Flug, damit ein gesperrtes Leg nicht einfach fehlt. */
+        HAVING MAX(B.FEHLT) = 0
+           AND (COALESCE(IN_IGNORE_XX, 0) = 0 OR
+                (IN_IGNORE_XX = 1 AND
+                 MIN(CASE WHEN B.ALLOTMENT <> 'XX' THEN 1 ELSE 0 END) = 1))
+           AND (COALESCE(IN_IGNORE_RQ, 0) = 0 OR
+                (IN_IGNORE_RQ = 1 AND
+                 MIN(CASE WHEN B.ALLOTMENT <> 'RQ' THEN 1 ELSE 0 END) = 1))
+           AND (COALESCE(IN_IGNORE_PRICE0, 0) = 0 OR
+                (IN_IGNORE_PRICE0 = 1 AND
+                 MIN(CASE WHEN B.PRICETOTAL <> 0 THEN 1 ELSE 0 END) = 1))
+    ),
+    MIT_FLUGPREIS AS
+    (
+        /* FLUEGE hat jetzt je TOCODE und FLIGHTKEY genau eine Zeile.
+           Den Gesamtpreis erst nach der Gruppierung ermitteln (SQL0583N).
+           Kein NULLIF direkt um FUNC_FLIGHTPRICING. */
+        SELECT F.*, P.FLIGHTDAY, P.LEGCOUNT, P.DEPTS, P.ARRTS, P.LEG_SUMME,
+               P.COUNTXX, P.COUNTRQ, P.MINALLOTMENT, P.LEGJSON, P.LEGXML,
+               CASE WHEN F.MULTILEG = 1 THEN
+                   FUNC_FLIGHTPRICING(
+                       F.TOCODE, F.FLIGHTKEY, CAST(P.FLIGHTDAY AS VARCHAR(10)),
+                       COALESCE(CAST(NULLIF(IN_CURRENTDATE, '') AS DATE), CURRENT DATE),
+                       IN_NRADULTS,
+                       CAST(NULLIF(IN_CHDDOB1, '') AS DATE),
+                       CAST(NULLIF(IN_CHDDOB2, '') AS DATE),
+                       CAST(NULLIF(IN_CHDDOB3, '') AS DATE),
+                       CAST(NULLIF(IN_CHDDOB4, '') AS DATE), IN_CURRENCY)
+               END AS FLUGPREIS
+        FROM PRO_FLUG P
+        INNER JOIN FLUEGE F ON F.TOCODE = P.TOCODE AND F.FLIGHTKEY = P.FLIGHTKEY
+    ),
+    ERGEBNIS AS
+    (
+        SELECT G.*,
+               CASE
+                   WHEN G.MULTILEG = 1 AND G.FLUGPREIS <> 0 THEN G.FLUGPREIS
+                   WHEN G.MULTILEG IN (0, 1) THEN COALESCE(G.LEG_SUMME, 0)
+                   ELSE 0
+               END AS GESAMTPREIS
+        FROM MIT_FLUGPREIS G
+    )
+    SELECT E.TOCODE, E.FLIGHTKEY, E.DEP, E.ARR, E.CARRIER, E.FLIGHTNR,
+           E.CLASS, E.CLASSDESC, E.SEATCLASS, E.SEATCLASSNR, E.DESTINATIONCODE,
+           E.PASSIVE, E.PASSIVEFROMDATE, E.MULTILEG, E.DEPGMTOFFSET, E.ARRGMTOFFSET,
+           E.LEGCOUNT AS "FlightLegCount",
+           E.DEPTS AS "DepTS",
+           E.ARRTS AS "ArrTS",
+           E.GESAMTPREIS AS "PriceSum",
+           CASE WHEN E.COUNTXX > 0 THEN 'XX'
+                WHEN E.COUNTRQ > 0 THEN 'RQ'
+                ELSE CAST(E.MINALLOTMENT AS VARCHAR(10))
+           END AS "Allotment",
+           E.CO2E,
+           CAST(E.LEGJSON AS VARCHAR(4000)) AS "LegJson",
+           CAST(E.LEGXML AS VARCHAR(4000)) AS "LegXml"
+    FROM ERGEBNIS E
+    WHERE COALESCE(IN_IGNORE_PRICE0, 0) = 0
+       OR (IN_IGNORE_PRICE0 = 1 AND E.GESAMTPREIS <> 0);
 
-    -- Cursor left open for client application
     OPEN cursor1;
-END
-
-P1
+END P1@
