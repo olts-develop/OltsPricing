@@ -257,6 +257,12 @@ BEGIN
             OR IN_IGNORE_PRICE0 = 1
             AND coalesce(tmptbl2.PRICETOTAL, 0) <> 0
             )
+        AND (
+            TOOFLIGHT.PASSIVE IS NULL
+            OR TOOFLIGHT.PASSIVE = 0
+            OR (TOOFLIGHT.PASSIVE = 1 AND TOOFLIGHT.PASSIVEFROMDATE > CURRENT DATE)
+            )
+)
     GROUP BY TOOFLIGHT.FLIGHTKEY
         , tmptbl2.FLIGHTDAY;
 
