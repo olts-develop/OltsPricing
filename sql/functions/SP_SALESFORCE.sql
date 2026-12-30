@@ -1030,9 +1030,9 @@ CREATE OR REPLACE PROCEDURE SP_SALESFORCE_CUSTOMER_ACTION
             WHEN
               'NO'
             THEN
-              0
-            ELSE
               1
+            ELSE
+              0
             END ) ,
           R_AGENT = (
             CASE
